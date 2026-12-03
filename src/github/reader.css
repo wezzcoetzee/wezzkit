@@ -332,6 +332,17 @@
   height: auto;
 }
 
+/* Images and diagrams open in the lightbox */
+
+.doc [data-expand] {
+  cursor: zoom-in;
+}
+
+.doc [data-expand]:focus-visible {
+  outline: 1px solid #fff;
+  outline-offset: 4px;
+}
+
 .doc .diagram-error {
   margin-top: -8px;
   font:
