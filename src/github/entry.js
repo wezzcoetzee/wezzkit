@@ -20,9 +20,14 @@ async function start() {
   style.textContent = contentCss;
   document.head.append(style);
 
-  const lightbox = on.github_lightbox ? setupLightbox() : undefined;
+  // The reader expands its images and diagrams here even with the page lightbox off.
+  const viewer =
+    on.github_lightbox || on.github_reader
+      ? setupLightbox({ page: Boolean(on.github_lightbox) })
+      : undefined;
+  const lightbox = on.github_lightbox ? viewer : undefined;
   if (on.github_expand) setupExpand(lightbox);
-  const reader = on.github_reader ? setupReader() : undefined;
+  const reader = on.github_reader ? setupReader(viewer) : undefined;
   if (on.github_bottlenecks) setupBottlenecks();
   if (on.github_merge_panel) setupMergePanel();
 

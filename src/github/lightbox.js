@@ -2,7 +2,11 @@
 
 import { closeOnBack } from "./history.js";
 
-export function setupLightbox() {
+/**
+ * @param {{ page?: boolean }} [options] `page: false` leaves GitHub's own images alone,
+ * for when only the reader opens media here
+ */
+export function setupLightbox({ page = true } = {}) {
   /** @typedef {HTMLImageElement | HTMLVideoElement} Media */
 
   const IMAGE_HOSTS = new Set([
@@ -13,6 +17,9 @@ export function setupLightbox() {
   ]);
 
   const IMAGE_EXTENSION = /\.(png|jpe?g|gif|webp|svg|avif|bmp)$/i;
+
+  /** The reader's mermaid diagrams, inlined as SVG since they have no URL. */
+  const DIAGRAM = "data:image/svg+xml";
 
   /**
    * GitHub wraps markdown images in a link to the image itself. Only those links
@@ -183,17 +190,35 @@ export function setupLightbox() {
     ArrowLeft: () => show(state.index - 1),
     ArrowRight: () => show(state.index + 1),
     c: copyCurrent,
-    d: () =>
-      chrome.runtime.sendMessage({
-        type: "github:download",
-        url: currentSrc(),
-      }),
-    o: () => window.open(currentSrc(), "_blank", "noopener"),
+    d: downloadCurrent,
+    o: () =>
+      isDiagram()
+        ? flash("Diagram has no original")
+        : window.open(currentSrc(), "_blank", "noopener"),
     s: toggleCompare,
   };
 
   function currentSrc() {
     return mediaSrc(state.items[state.index]);
+  }
+
+  function isDiagram() {
+    return currentSrc().startsWith(DIAGRAM);
+  }
+
+  function downloadCurrent() {
+    // The background worker only fetches GitHub URLs; a data URL downloads in place.
+    if (!isDiagram()) {
+      chrome.runtime.sendMessage({
+        type: "github:download",
+        url: currentSrc(),
+      });
+      return;
+    }
+    const link = document.createElement("a");
+    link.href = currentSrc();
+    link.download = "diagram.svg";
+    link.click();
   }
 
   /** @param {number} index */
@@ -247,13 +272,14 @@ export function setupLightbox() {
   }
 
   /**
-   * Scale that fits a size within 95% of the viewport, never enlarging it.
+   * Scale that fits a size within 95% of the viewport, enlarging it no more than `max`.
    * @param {number} width
    * @param {number} height
+   * @param {number} [max]
    */
-  function fitScale(width, height) {
+  function fitScale(width, height, max = 1) {
     return Math.min(
-      1,
+      max,
       (innerWidth * 0.95) / width,
       (innerHeight * 0.95) / height,
     );
@@ -265,7 +291,8 @@ export function setupLightbox() {
     const width = img.naturalWidth || innerWidth;
     const height = img.naturalHeight || innerHeight;
     img.style.width = `${width}px`;
-    state.fitScale = fitScale(width, height);
+    // Diagrams are vectors, so small ones can grow to be readable without blurring.
+    state.fitScale = fitScale(width, height, isDiagram() ? 2 : 1);
     setView(
       state.fitScale,
       (innerWidth - width * state.fitScale) / 2,
@@ -354,6 +381,16 @@ export function setupLightbox() {
     if (state.items[state.index] instanceof HTMLVideoElement)
       return flash("Can't copy video");
 
+    if (isDiagram()) {
+      navigator.clipboard
+        .write([new ClipboardItem({ "image/png": diagramPng() })])
+        .then(
+          () => flash("Copied"),
+          () => flash("Copy failed"),
+        );
+      return;
+    }
+
     // The background worker fetches and converts to PNG, avoiding CORS and canvas tainting.
     const png = chrome.runtime
       .sendMessage({ type: "github:png", url: currentSrc() })
@@ -370,9 +407,34 @@ export function setupLightbox() {
     );
   }
 
-  /** @param {Media} source */
-  function openLightbox(source) {
-    const items = collectMedia();
+  /**
+   * Rasterises the open diagram on black, since its text is white, at screen density.
+   * @returns {Promise<Blob>}
+   */
+  async function diagramPng() {
+    const { img } = getLightbox();
+    await img.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = img.naturalWidth * devicePixelRatio;
+    canvas.height = img.naturalHeight * devicePixelRatio;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Image conversion unavailable");
+    context.fillStyle = "#000";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(img, 0, 0, canvas.width, canvas.height);
+    return new Promise((resolve, reject) =>
+      canvas.toBlob(
+        (blob) => (blob ? resolve(blob) : reject(new Error("No PNG"))),
+        "image/png",
+      ),
+    );
+  }
+
+  /**
+   * @param {Media} source
+   * @param {Media[]} [items] what the arrow keys step through; the page's media by default
+   */
+  function openLightbox(source, items = collectMedia()) {
     const index = items.findIndex(
       (item) => mediaSrc(item) === mediaSrc(source),
     );
@@ -395,6 +457,7 @@ export function setupLightbox() {
     (event) => {
       // Modified clicks still open a tab, as an escape hatch.
       if (
+        !page ||
         event.button !== 0 ||
         event.metaKey ||
         event.ctrlKey ||

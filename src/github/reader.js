@@ -14,7 +14,11 @@ const BOOK_ICON = `<svg class="octicon" viewBox="0 0 16 16" width="16" height="1
 const DIFF_TOGGLE =
   '[aria-label*="source diff" i], [aria-label*="rich diff" i]';
 
-export function setupReader() {
+/**
+ * @param {{ openLightbox: (source: HTMLImageElement, items: HTMLImageElement[]) => void }} [lightbox]
+ * expands the document's images and diagrams; without it they stay inline
+ */
+export function setupReader(lightbox) {
   const MARKDOWN = /\.(md|markdown)$/i;
   const BLOB = /^\/([^/]+)\/([^/]+)\/blob\/(.+)$/;
   const PULL = /^\/([^/]+)\/([^/]+)\/pull\/(\d+)\/(?:files|changes)/;
@@ -279,6 +283,8 @@ export function setupReader() {
         );
       }
       img.src = url.href;
+      // Linked images, badges mostly, keep their link.
+      if (!img.closest("a[href]")) markExpandable(img, "image");
     }
     for (const link of fragment.querySelectorAll("a[href]")) {
       if (
@@ -756,6 +762,7 @@ export function setupReader() {
         const change = code.getAttribute("data-change");
         if (change) figure.setAttribute("data-change", change);
         pre.replaceWith(figure);
+        markExpandable(figure, "diagram");
       } catch (error) {
         const message = document.createElement("p");
         message.className = "diagram-error";
@@ -763,6 +770,57 @@ export function setupReader() {
         pre.after(message);
       }
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Expanding images and diagrams
+
+  /** @type {WeakMap<Element, HTMLImageElement>} */
+  const diagramImages = new WeakMap();
+
+  /**
+   * Makes an image or diagram a keyboard-operable control that opens the lightbox.
+   * @param {Element} el
+   * @param {"image" | "diagram"} kind
+   */
+  function markExpandable(el, kind) {
+    if (!lightbox) return;
+    el.setAttribute("data-expand", "");
+    el.setAttribute("tabindex", "0");
+    el.setAttribute("role", "button");
+    el.setAttribute("aria-label", `Expand ${kind}`);
+  }
+
+  /**
+   * The lightbox shows images, so a diagram goes in as its SVG sized to its viewBox;
+   * mermaid's own width is 100% of the column.
+   * @param {Element} figure
+   */
+  function diagramImage(figure) {
+    let img = diagramImages.get(figure);
+    if (img) return img;
+    // renderDiagrams only makes a figure around a rendered SVG.
+    const svg = /** @type {SVGSVGElement} */ (figure.querySelector("svg"));
+    const copy = /** @type {SVGSVGElement} */ (svg.cloneNode(true));
+    const { width, height } = svg.viewBox.baseVal;
+    copy.setAttribute("width", String(width));
+    copy.setAttribute("height", String(height));
+    img = document.createElement("img");
+    img.alt = "Diagram";
+    img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(copy))}`;
+    diagramImages.set(figure, img);
+    return img;
+  }
+
+  /** @param {Element} target */
+  function expand(target) {
+    const asImage = (/** @type {Element} */ el) =>
+      el instanceof HTMLImageElement ? el : diagramImage(el);
+    // Removed blocks are hidden outside the diff mode, so they're skipped.
+    const items = [...getReader().doc.querySelectorAll("[data-expand]")]
+      .filter((el) => el.getClientRects().length)
+      .map(asImage);
+    lightbox?.openLightbox(asImage(target), items);
   }
 
   /**
@@ -869,6 +927,25 @@ export function setupReader() {
       event.preventDefault();
       const id = decodeURIComponent(link.getAttribute("href")?.slice(1) ?? "");
       root.getElementById(id.replace(/^user-content-/, ""))?.scrollIntoView();
+    });
+
+    parts.doc.addEventListener("click", (event) => {
+      const target =
+        event.target instanceof Element &&
+        event.target.closest("[data-expand]");
+      if (!target) return;
+      event.preventDefault();
+      expand(target);
+    });
+    parts.doc.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" && event.key !== " ") return;
+      if (
+        !(event.target instanceof Element) ||
+        !event.target.matches("[data-expand]")
+      )
+        return;
+      event.preventDefault();
+      expand(event.target);
     });
 
     parts.scroll.addEventListener("scroll", highlightToc, { passive: true });
