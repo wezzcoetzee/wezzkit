@@ -24,8 +24,11 @@ export function isAllowedGithubUrl(value: unknown): value is string {
 }
 
 function trustedSender(sender: chrome.runtime.MessageSender): boolean {
-  if (sender.id !== chrome.runtime.id || !sender.tab || !sender.url)
-    return false;
+  if (sender.id !== chrome.runtime.id || !sender.url) return false;
+  // prototype.html fetches the prototype it previews, framed on GitHub or in its own tab.
+  if (sender.url.startsWith(chrome.runtime.getURL("prototype.html")))
+    return true;
+  if (!sender.tab) return false;
   try {
     const url = new URL(sender.url);
     return url.protocol === "https:" && CONTENT_HOSTS.has(url.hostname);

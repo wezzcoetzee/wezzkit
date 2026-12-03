@@ -80,6 +80,8 @@ async function build() {
     "esm",
     true,
   );
+  await bundle("src/prototype/page.ts", "prototype/page.js", "esm");
+  await bundle("src/prototype/frame.ts", "prototype/frame.js");
   await bundle("src/ui/main.tsx", "ui/popup.js", "esm");
   await bundle("src/ui/panel.tsx", "ui/panel.js", "esm");
   await bundle("src/ui/music-main.tsx", "ui/music.js", "esm");

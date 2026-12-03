@@ -27,7 +27,11 @@ describe("GitHub request boundary", () => {
     const addListener = vi.fn();
     const fetch = vi.fn();
     vi.stubGlobal("chrome", {
-      runtime: { id: "wezzkit", onMessage: { addListener } },
+      runtime: {
+        id: "wezzkit",
+        getURL: (path: string) => `chrome-extension://wezzkit/${path}`,
+        onMessage: { addListener },
+      },
     });
     vi.stubGlobal("fetch", fetch);
     setupGithub();
@@ -69,7 +73,11 @@ describe("GitHub request boundary", () => {
       .fn()
       .mockResolvedValue({ ok: true, text: async () => "# Private document" });
     vi.stubGlobal("chrome", {
-      runtime: { id: "wezzkit", onMessage: { addListener } },
+      runtime: {
+        id: "wezzkit",
+        getURL: (path: string) => `chrome-extension://wezzkit/${path}`,
+        onMessage: { addListener },
+      },
     });
     vi.stubGlobal("fetch", fetch);
     setupGithub();
@@ -93,5 +101,53 @@ describe("GitHub request boundary", () => {
       expect(response).toHaveBeenCalledWith({ text: "# Private document" }),
     );
     expect(fetch).toHaveBeenCalledWith(url, { credentials: "include" });
+  });
+
+  it("lets only the prototype page fetch from the extension's own origin", async () => {
+    const addListener = vi.fn();
+    const fetch = vi
+      .fn()
+      .mockResolvedValue({ ok: true, text: async () => "<h1>Mock</h1>" });
+    vi.stubGlobal("chrome", {
+      runtime: {
+        id: "wezzkit",
+        getURL: (path: string) => `chrome-extension://wezzkit/${path}`,
+        onMessage: { addListener },
+      },
+    });
+    vi.stubGlobal("fetch", fetch);
+    setupGithub();
+    const listener = addListener.mock.calls[0][0] as Parameters<
+      typeof chrome.runtime.onMessage.addListener
+    >[0];
+    const message = {
+      type: "github:text",
+      url: "https://github.com/owner/repo/raw/abc/mock.html",
+    };
+    const rejected = vi.fn();
+    listener(
+      message,
+      {
+        id: "wezzkit",
+        url: "chrome-extension://wezzkit/popup.html",
+      } as chrome.runtime.MessageSender,
+      rejected,
+    );
+    expect(rejected).toHaveBeenCalledWith({
+      error: "Unsupported GitHub request",
+    });
+
+    const response = vi.fn();
+    listener(
+      message,
+      {
+        id: "wezzkit",
+        url: "chrome-extension://wezzkit/prototype.html?raw=x",
+      } as chrome.runtime.MessageSender,
+      response,
+    );
+    await vi.waitFor(() =>
+      expect(response).toHaveBeenCalledWith({ text: "<h1>Mock</h1>" }),
+    );
   });
 });

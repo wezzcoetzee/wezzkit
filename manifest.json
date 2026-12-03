@@ -106,10 +106,18 @@
       "run_at": "document_end"
     }
   ],
+  "sandbox": { "pages": ["prototype-frame.html"] },
+  "content_security_policy": {
+    "sandbox": "sandbox allow-scripts allow-forms allow-popups allow-modals; script-src 'self' 'unsafe-inline' 'unsafe-eval' https:; child-src 'self'"
+  },
   "web_accessible_resources": [
     {
       "resources": ["github-diagrams/*.js"],
       "matches": ["https://github.com/*", "https://gist.github.com/*"]
+    },
+    {
+      "resources": ["prototype.html", "prototype-frame.html"],
+      "matches": ["https://github.com/*"]
     }
   ]
 }

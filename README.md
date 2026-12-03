@@ -47,10 +47,11 @@ On `github.com` and `gist.github.com`, including private repositories:
 - Copy, download or open the original media.
 - Expand overflowing code and wide tables, open videos in the lightbox, and show GitHub's diagram dialogs fullscreen.
 - Read Markdown from the file browser or PR changed-files view, with word-level PR changes and locally rendered Mermaid diagrams. Click an image or diagram to open it in the lightbox; Esc or Back returns to reading. In a PR's changed files, a book icon sits before the source/rich diff toggle.
+- Preview HTML prototypes the same way: **Preview** beside Raw, or a play icon in a PR's changed files, opens the file at phone, tablet, desktop or full width, and **tab ↗** opens it in its own tab. It runs in a sandboxed extension page with no access to GitHub or your session; its own scripts, including CDN ones such as Tailwind, still run. Files it references by relative path (a sibling `styles.css`) don't load.
 - Find CI bottlenecks: **Bottlenecks** in an Actions run's header (and **Steps** on a job page) or **CI bottlenecks** beside a PR's merge box actions opens the run fullscreen with its critical path lit. A PR covers every Actions workflow on its head commit as one run; skipped jobs don't stretch the wall time and non-Actions checks are left out. Timings come from GitHub's job headers using your session, so private repos work. Waits include runner queueing and GitHub's handoff, and jobs still running are left out.
 - Open GitHub's **Merge status** panel automatically on a PR's overview, once per PR.
 
-Each part has its own switch under **Settings → GitHub**: **Media lightbox**, **Expand code and tables**, **Markdown reader**, **CI bottlenecks** and **Open PR merge status**. All start on; reload GitHub tabs after changing one. With the lightbox off, expanded videos open in place instead. The reader still opens its own images and diagrams in the lightbox.
+Each part has its own switch under **Settings → GitHub**: **Media lightbox**, **Expand code and tables**, **Markdown reader** (which also covers prototype previews), **CI bottlenecks** and **Open PR merge status**. All start on; reload GitHub tabs after changing one. With the lightbox off, expanded videos open in place instead. The reader still opens its own images and diagrams in the lightbox.
 
 Buttons the extension adds to GitHub are teal so they stand out from GitHub's own.
 
@@ -66,6 +67,8 @@ Buttons the extension adds to GitHub are teal so they stand out from GitHub's ow
 | Reader           | `v`                  | Docs / editorial style                                                                         |
 | Reader           | `x`                  | Cycle word diff / change bars / off                                                            |
 | Reader           | `n`                  | Next changed block                                                                             |
+| Prototype        | `w`                  | Cycle phone / tablet / desktop / fit width                                                     |
+| Prototype        | `t`                  | Open in its own tab                                                                            |
 | Reader           | Click / Enter        | Expand an image or diagram in the lightbox                                                     |
 | Bottlenecks      | `1`                  | Waterfall: every job on one time axis, waits hatched                                           |
 | Bottlenecks      | `2`                  | Graph: draggable job graph with the critical path lit. When focused: `f` fit, `+`/`-` zoom, `[`/`]` spacing, `r` horizontal or vertical, `e` expand |
@@ -90,7 +93,7 @@ Modifier-click and middle-click retain normal link behavior. Reader style, chang
 
 ## Privacy and permissions
 
-No backend, analytics or telemetry. Page conversion, token counting, media viewing and custom styles run locally. Settings and histories stay in your Chrome profile, except reader and bottlenecks view preferences synced by Chrome. Music credentials are local to the profile. Preference exports leave out music credentials and history, closed-tab history and clipper data. Music identification is the only feature that uploads a recording, and only after pressing Listen. GitHub's reader and media tools fetch the requested files/images using your existing GitHub session.
+No backend, analytics or telemetry. Page conversion, token counting, media viewing and custom styles run locally. Settings and histories stay in your Chrome profile, except reader and bottlenecks view preferences synced by Chrome. Music credentials are local to the profile. Preference exports leave out music credentials and history, closed-tab history and clipper data. Music identification is the only feature that uploads a recording, and only after pressing Listen. GitHub's reader and media tools fetch the requested files/images using your existing GitHub session. Previewed prototypes run sandboxed without that session, but may load scripts, styles and images from the web as their HTML asks.
 
 | Permission                                    | Purpose                                                                                                                        |
 | --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
