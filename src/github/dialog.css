@@ -86,7 +86,7 @@ dialog::backdrop {
 }
 
 .seg button,
-.top .close {
+.top :is(.close, .action) {
   all: unset;
   display: flex;
   align-items: baseline;
@@ -103,7 +103,7 @@ dialog::backdrop {
 }
 
 .seg button:hover,
-.top .close:hover {
+.top :is(.close, .action):hover {
   color: #fff;
 }
 
@@ -112,16 +112,16 @@ dialog::backdrop {
   color: #000;
 }
 
-.top .close {
+.top :is(.close, .action) {
   border: 1px solid #333;
   border-radius: 4px;
 }
 
-.top .close:hover {
+.top :is(.close, .action):hover {
   border-color: #555;
 }
 
-:is(.seg button, .top .close):focus-visible {
+:is(.seg button, .top :is(.close, .action)):focus-visible {
   outline: 1px solid #fff;
   outline-offset: -3px;
 }

@@ -5,10 +5,14 @@ import MarkdownIt from "markdown-it";
 import dialogCss from "./dialog.css" with { type: "text" };
 import { memo } from "./memo.js";
 import { closeOnBack } from "./history.js";
+import { openPrototype } from "./prototype.js";
 import css from "./reader.css" with { type: "text" };
 
 /** Octicons' book, 16px. */
 const BOOK_ICON = `<svg class="octicon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M0 1.75A.75.75 0 0 1 .75 1h4.253c1.227 0 2.317.59 3 1.501A3.743 3.743 0 0 1 11.006 1h4.245a.75.75 0 0 1 .75.75v10.5a.75.75 0 0 1-.75.75h-4.507a2.25 2.25 0 0 0-1.591.659l-.622.621a.75.75 0 0 1-1.06 0l-.622-.621A2.25 2.25 0 0 0 5.258 13H.75a.75.75 0 0 1-.75-.75Zm7.251 10.324.004-5.073-.002-2.253A2.25 2.25 0 0 0 5.003 2.5H1.5v9h3.757a3.75 3.75 0 0 1 1.994.574ZM8.755 4.75l-.004 7.322a3.752 3.752 0 0 1 1.992-.572H14.5v-9h-3.495a2.25 2.25 0 0 0-2.25 2.25Z"></path></svg>`;
+
+/** Octicons' play, 16px. */
+const PLAY_ICON = `<svg class="octicon" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Zm4.879-2.773 4.264 2.559a.25.25 0 0 1 0 .428l-4.264 2.559A.25.25 0 0 1 6 10.559V5.442a.25.25 0 0 1 .379-.215Z"></path></svg>`;
 
 /** The source and rich diff buttons every Markdown file's header has. */
 const DIFF_TOGGLE =
@@ -20,6 +24,7 @@ const DIFF_TOGGLE =
  */
 export function setupReader(lightbox) {
   const MARKDOWN = /\.(md|markdown)$/i;
+  const PROTOTYPE = /\.html?$/i;
   const BLOB = /^\/([^/]+)\/([^/]+)\/blob\/(.+)$/;
   const PULL = /^\/([^/]+)\/([^/]+)\/pull\/(\d+)\/(?:files|changes)/;
 
@@ -98,7 +103,7 @@ export function setupReader(lightbox) {
   }
 
   /**
-   * Lines each markdown file gained and lost in the PR. A "+" line paired with a
+   * Lines each Markdown or HTML file gained and lost in the PR. A "+" line paired with a
    * preceding "-" line is a change; an unpaired one is an addition.
    * @param {string} diff
    */
@@ -121,7 +126,10 @@ export function setupReader(lightbox) {
       }
       if (inHeader) {
         if (text === "--- /dev/null") created = true;
-        if (text.startsWith("+++ b/") && MARKDOWN.test(text)) {
+        if (
+          text.startsWith("+++ b/") &&
+          (MARKDOWN.test(text) || PROTOTYPE.test(text))
+        ) {
           file = { changes: new Map(), removed: new Map(), created };
           files.set(text.slice(6), file);
         }
@@ -1127,32 +1135,39 @@ export function setupReader(lightbox) {
   // Buttons on GitHub's pages
 
   /**
+   * Read for Markdown, Preview for an HTML prototype.
    * @param {Element} target
    * @param {"beforebegin" | "afterend"} position
+   * @param {string} path decides which button it is
    * @param {() => Source} source
-   * @param {{ icon?: boolean }} [options] a book icon instead of the word, for the PR file header
+   * @param {{ icon?: boolean }} [options] an icon instead of the word, for the PR file header
    */
-  function addButton(target, position, source, { icon = false } = {}) {
+  function addButton(target, position, path, source, { icon = false } = {}) {
+    const preview = PROTOTYPE.test(path);
+    const kind = preview
+      ? { className: "ghmd-preview", label: "Preview", icon: PLAY_ICON }
+      : { className: "ghmd-read", label: "Read", icon: BOOK_ICON };
     const sibling =
       position === "afterend"
         ? target.nextElementSibling
         : target.previousElementSibling;
-    if (sibling?.classList.contains("ghmd-read")) return;
+    if (sibling?.classList.contains(kind.className)) return;
 
     const button = document.createElement("button");
     button.type = "button";
-    button.className = "ghmd-read btn btn-sm";
+    button.className = `${kind.className} btn btn-sm`;
     if (icon) {
       button.classList.add("ghmd-icon");
-      button.innerHTML = BOOK_ICON;
-      button.ariaLabel = button.title = "Read";
+      button.innerHTML = kind.icon;
+      button.ariaLabel = button.title = kind.label;
     } else {
-      button.textContent = "Read";
+      button.textContent = kind.label;
     }
     button.addEventListener("click", (event) => {
       event.preventDefault();
       event.stopPropagation();
-      openReader(source());
+      if (preview) openPrototype(source());
+      else openReader(source());
     });
     target.insertAdjacentElement(position, button);
   }
@@ -1202,14 +1217,14 @@ export function setupReader(lightbox) {
         decodeURIComponent(link.pathname).endsWith(filePath),
     );
     if (!(raw instanceof HTMLAnchorElement)) return;
-    addButton(raw, "beforebegin", () => ({
+    addButton(raw, "beforebegin", filePath, () => ({
       title: `${owner}/${repo} · ${filePath}`,
       locate: async () => ({ raw: raw.href, blob: location.href }),
     }));
   }
 
   /**
-   * Where the Read button goes in a PR file header: before the source/rich diff toggle,
+   * Where the Read or Preview button goes in a PR file header: before the source/rich diff toggle,
    * or before Viewed without one. Searched outwards from the path no further than
    * `scope`, so another file's header never matches.
    * @param {Element} label
@@ -1259,19 +1274,20 @@ export function setupReader(lightbox) {
         },
       });
       if (!controls) {
-        addButton(label, "afterend", source);
+        addButton(label, "afterend", path, source);
         continue;
       }
       // The header can draw its path before its controls; drop the button put up meanwhile.
-      if (label.nextElementSibling?.classList.contains("ghmd-read"))
+      if (label.nextElementSibling?.matches(".ghmd-read, .ghmd-preview"))
         label.nextElementSibling.remove();
-      addButton(controls, "beforebegin", source, { icon: true });
+      addButton(controls, "beforebegin", path, source, { icon: true });
     }
   }
 
   function sync() {
     const blob = location.pathname.match(BLOB);
-    if (blob && MARKDOWN.test(blob[3])) return syncBlob(blob);
+    if (blob && (MARKDOWN.test(blob[3]) || PROTOTYPE.test(blob[3])))
+      return syncBlob(blob);
     const pull = location.pathname.match(PULL);
     if (pull) syncPull(pull);
   }

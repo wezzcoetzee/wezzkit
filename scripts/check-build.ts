@@ -7,6 +7,7 @@ const manifest = (await Bun.file("dist/manifest.json").json()) as {
   side_panel: { default_path: string };
   icons: Record<string, string>;
   content_scripts: { js?: string[]; css?: string[] }[];
+  sandbox: { pages: string[] };
 };
 async function exists(path: string) {
   if (!(await Bun.file(join("dist", path)).exists()))
@@ -18,13 +19,20 @@ await Promise.all(
     manifest.action.default_popup,
     manifest.side_panel.default_path,
     ...Object.values(manifest.icons),
+    ...manifest.sandbox.pages,
     ...manifest.content_scripts.flatMap((script) => [
       ...(script.js ?? []),
       ...(script.css ?? []),
     ]),
   ].map(exists),
 );
-for (const html of ["popup.html", "sidepanel.html", "music.html"]) {
+for (const html of [
+  "popup.html",
+  "sidepanel.html",
+  "music.html",
+  "prototype.html",
+  "prototype-frame.html",
+]) {
   const text = await Bun.file(`dist/${html}`).text();
   for (const match of text.matchAll(/(?:src|href)="([^"]+)"/g))
     await exists(match[1]);

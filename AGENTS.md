@@ -17,6 +17,8 @@ A single Chrome Manifest V3 extension. Bun bundles TypeScript/React UI, Markdown
 
 `src/github/entry.js` starts each GitHub feature only when its `github_*` switch is on (listed in `githubFeatures` in `src/settings.ts`) and inlines CSS. The one exception: the lightbox is also set up when only `github_reader` is on, because the reader opens its images and Mermaid diagrams there (diagrams go in as SVG data URLs). `setupLightbox({ page })` decides whether it also takes over clicks on GitHub's own images. The reader and bottlenecks views share `dialog.css` inside their own shadow roots. `src/github/diagrams.js` is split into local ESM chunks exposed through the manifest. Do not move diagram output without updating the reader import, manifest and package check.
 
+The reader's Preview button opens HTML prototypes through `src/github/prototype.js`, which only frames `prototype.html` (`src/prototype/page.ts`). That page fetches the raw file via the background worker and posts it into `prototype-frame.html`, a manifest `sandbox` page with an opaque origin and its own CSP allowing inline and `https:` scripts. Both pages are web-accessible to github.com, and the background trusts `github:text` from `prototype.html` only. Never render prototype HTML anywhere with extension or GitHub access.
+
 `src/browser/` retains useful original JavaScript to avoid a broad rewrite. New logic uses strict TypeScript. Keep types inferred where possible, no `any`, and comments for non-obvious invariants only.
 
 ## UI

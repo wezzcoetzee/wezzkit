@@ -190,6 +190,7 @@ details-dialog.render-full-screen iframe {
 }
 
 .ghmd-read,
+.ghmd-preview,
 .ghci-open {
   --button-default-fgColor-rest: #fff;
   --button-default-bgColor-rest: var(--ghx-accent);
@@ -214,12 +215,13 @@ details-dialog.render-full-screen iframe {
    right. Two classes where Primer's .btn, which loads after us, would otherwise win. */
 
 /* Next to Raw when browsing code, or after the path if a PR file header has no controls */
-.ghmd-read {
+.ghmd-read,
+.ghmd-preview {
   margin-inline: 8px;
 }
 
 /* A square icon button before the PR file header's diff toggle, sized like it */
-.ghmd-read.ghmd-icon {
+.ghmd-icon:is(.ghmd-read, .ghmd-preview) {
   display: inline-grid;
   place-items: center;
   width: 28px;
