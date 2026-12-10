@@ -4,12 +4,9 @@ import css from "./bottlenecks.css" with { type: "text" };
 import dialogCss from "./dialog.css" with { type: "text" };
 import { memo } from "./memo.js";
 import { closeOnBack } from "./history.js";
+import { fetchDocument, loadPullRuns } from "./actions.js";
+import { createRerunMenu } from "./rerun.js";
 
-/**
- * A workflow run's summary page, including a re-run attempt.
- * GitHub uses the same URL for other summaries, so the graph's presence is what's checked.
- */
-const RUN = /^\/[^/]+\/[^/]+\/actions\/runs\/\d+(?:\/attempts\/\d+)?\/?$/;
 /** A run's summary or one of its job pages: the run's path, and the job's id. */
 const RUN_PAGE =
   /^(\/[^/]+\/[^/]+\/actions\/runs\/\d+(?:\/attempts\/\d+)?)(?:\/job\/(\d+))?\/?$/;
@@ -57,22 +54,6 @@ const VIEWS = ["waterfall", "graph", "slack"];
 
 // ---------------------------------------------------------------------------
 // Reading GitHub's graph
-
-/**
- * Same-origin, so unlike the reader's raw files these don't need the background worker.
- * GitHub's partials only answer requests marked as its own, and its full pages 404
- * when they are.
- * @param {string} url
- * @param {{ partial: boolean }} [options]
- */
-async function fetchDocument(url, { partial } = { partial: true }) {
-  const response = await fetch(
-    url,
-    partial ? { headers: { "X-Requested-With": "XMLHttpRequest" } } : {},
-  );
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return new DOMParser().parseFromString(await response.text(), "text/html");
-}
 
 /**
  * Runs `load` over `items` with at most `limit` in flight, so a 200-job run doesn't
@@ -224,23 +205,6 @@ async function readGraph(graph, workflow) {
   return [...groups.values()].flatMap(({ card, refs }) =>
     [...refs.values()].map((ref) => ({ card, ref })),
   );
-}
-
-/**
- * The workflow runs a PR's checks tab lists for its head commit, by name. Checks from
- * apps other than Actions have no graph, so they're left out.
- * @param {string} pull e.g. "/owner/repo/pull/12"
- */
-async function loadPullRuns(pull) {
-  const doc = await fetchDocument(`${pull}/checks`, { partial: false });
-  /** @type {Map<string, string>} */
-  const runs = new Map();
-  for (const link of doc.querySelectorAll('a[href*="/actions/runs/"]')) {
-    const href = link.getAttribute("href") ?? "";
-    if (RUN.test(href))
-      runs.set(href, link.querySelector("span")?.textContent?.trim() || href);
-  }
-  return runs;
 }
 
 /** @param {string} href a run's summary page */
@@ -882,7 +846,8 @@ function graphCanvas(nodes, edges) {
   /** @param {Flow} next */
   const setFlow = (next) => {
     graphPrefs.flow = next;
-    for (const [value, b] of flowButtons) b.ariaPressed = String(value === next);
+    for (const [value, b] of flowButtons)
+      b.ariaPressed = String(value === next);
     chrome.storage.sync.set({ [GRAPH_KEY]: graphPrefs });
     layout();
     fit();
@@ -890,7 +855,10 @@ function graphCanvas(nodes, edges) {
   startGroup("Direction");
   /** @type {[Flow, HTMLButtonElement][]} */
   const flowButtons = [
-    ["right", button("horizontal", "Left to right (r)", () => setFlow("right"))],
+    [
+      "right",
+      button("horizontal", "Left to right (r)", () => setFlow("right")),
+    ],
     ["down", button("vertical", "Top to bottom (r)", () => setFlow("down"))],
   ];
   for (const [value, b] of flowButtons)
@@ -1305,7 +1273,11 @@ async function openBottlenecks(title, load, job = "") {
     parts.stats.replaceChildren(
       ...[
         ["wall time", formatDuration(run.wall)],
-        ["on critical path", `${run.path.length} ${run.path.length === 1 ? "job" : "jobs"}`, "critical"],
+        [
+          "on critical path",
+          `${run.path.length} ${run.path.length === 1 ? "job" : "jobs"}`,
+          "critical",
+        ],
         ["waiting on it", formatDuration(waited)],
         ["runner time", formatDuration(runner)],
       ].map(([label, value, className]) => {
@@ -1431,8 +1403,9 @@ export function mergeBoxActions() {
     .filter((button) => MERGE_ACTION.test(button.textContent?.trim() ?? ""))
     .map((button) => ({ button, box: button.getBoundingClientRect() }))
     .filter(({ box }) => box.width > 0)
-    .sort((a, b) => a.box.left - b.box.left || a.box.top - b.box.top)[0]
-    ?.button;
+    .sort(
+      (a, b) => a.box.left - b.box.left || a.box.top - b.box.top,
+    )[0]?.button;
   let el = action?.parentElement;
   while (el?.parentElement && /ButtonGroup/i.test(el.className)) {
     el = el.parentElement;
@@ -1445,46 +1418,72 @@ export function mergeBoxActions() {
     : undefined;
 }
 
-/** @type {HTMLButtonElement | undefined} */
-let pullButton;
+/** @type {HTMLElement | undefined} */
+let pullGroup;
 
 /**
- * Adds the button just before the merge box's header actions once they show, and
- * floats it on <body> until then, or if GitHub changes their wording. It only goes in
- * next to nodes that already exist and never moves React's own: inserted among the
- * tabs before React had hydrated them, it blanked them. Every sync re-checks the
- * target, so a button that landed in the side panel moves to the merge box once that
- * renders. If React redraws the row and drops it, the next sync adds a new one.
- * Follows GitHub's in-page navigation between PRs.
+ * Lines the group up beside the merge button when the row stacks it underneath, as
+ * GitHub's side panel does. Only our own margin changes, so it stays in the panel's
+ * flow and scrolls with it. Too narrow to fit beside, it stays underneath.
+ * @param {HTMLElement} group
+ * @param {Element} first
+ */
+function lineUp(group, first) {
+  const current = parseFloat(group.style.marginTop) || 0;
+  const merge = first.getBoundingClientRect();
+  const box = group.getBoundingClientRect();
+  const top = box.top - current;
+  const fits = box.left >= merge.right + 8;
+  const shift =
+    fits && top >= merge.bottom - 1
+      ? Math.round(merge.top + (merge.height - box.height) / 2 - top)
+      : 0;
+  if (shift !== current) group.style.marginTop = shift ? `${shift}px` : "";
+}
+
+/**
+ * Adds CI bottlenecks and its re-run menu just after the merge box's header actions
+ * once they show, right-aligned, and floats them on <body> until then, or if GitHub
+ * changes their wording. It only goes in next to nodes that already exist and never
+ * moves React's own: inserted among the tabs before React had hydrated them, it blanked
+ * them. Every sync re-checks the target, so a group that landed in the side panel moves
+ * to the merge box once that renders. If React redraws the row and drops it, the next
+ * sync adds a new one. Follows GitHub's in-page navigation between PRs.
  * @param {RegExpMatchArray | null} match
  */
 export function syncPull(match) {
   const pull = match && `/${match[1]}/${match[2]}/pull/${match[3]}`;
   if (
-    pullButton &&
-    (pullButton.dataset.pull !== pull || !pullButton.isConnected)
+    pullGroup &&
+    (pullGroup.dataset.pull !== pull || !pullGroup.isConnected)
   ) {
-    pullButton.remove();
-    pullButton = undefined;
+    pullGroup.remove();
+    pullGroup = undefined;
   }
   if (!match || !pull) return;
 
-  if (!pullButton) {
+  if (!pullGroup) {
     const title = `${match[1]}/${match[2]} #${match[3]}`;
-    pullButton = createButton("CI bottlenecks", () =>
-      openBottlenecks(title, () => loadPull(pull)),
+    pullGroup = document.createElement("span");
+    pullGroup.className = "ghci-group";
+    pullGroup.dataset.pull = pull;
+    pullGroup.append(
+      createButton("CI bottlenecks", () =>
+        openBottlenecks(title, () => loadPull(pull)),
+      ),
+      createRerunMenu(pull),
     );
-    pullButton.dataset.pull = pull;
   }
   const first = mergeBoxActions()?.first;
   if (first) {
-    pullButton.classList.remove("ghci-float");
-    pullButton.classList.add("ghci-anchored");
+    pullGroup.classList.remove("ghci-float");
+    pullGroup.classList.add("ghci-anchored");
     // Moving it fires the observer again, so only move it when it's out of place.
-    if (pullButton.nextElementSibling !== first) first.before(pullButton);
-  } else if (!pullButton.isConnected) {
-    pullButton.classList.add("ghci-float");
-    document.body.append(pullButton);
+    if (pullGroup.previousElementSibling !== first) first.after(pullGroup);
+    lineUp(pullGroup, first);
+  } else if (!pullGroup.isConnected) {
+    pullGroup.classList.add("ghci-float");
+    document.body.append(pullGroup);
   }
 }
 
@@ -1511,5 +1510,7 @@ export function setupBottlenecks() {
       sync();
     });
   }).observe(document.documentElement, { childList: true, subtree: true });
+  // Re-lines the PR group up when the side panel changes width.
+  addEventListener("resize", sync);
   sync();
 }
