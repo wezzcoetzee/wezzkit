@@ -105,6 +105,9 @@ function caret() {
 /**
  * The split half of the CI button: a menu that re-runs the PR's failed or all Actions
  * jobs. Opening it reads the run pages afresh, so the counts match what a click does.
+ * The menu is a popover so it renders in the top layer: GitHub's merge box clips
+ * anything that overflows it. The popover also brings light dismiss, Escape and focus
+ * return; CSS anchors it to the toggle.
  * @param {string} pull e.g. "/owner/repo/pull/12"
  */
 export function createRerunMenu(pull) {
@@ -113,13 +116,13 @@ export function createRerunMenu(pull) {
   toggle.className = "ghci-open ghci-more btn btn-sm";
   toggle.ariaLabel = "Re-run CI jobs";
   toggle.ariaHasPopup = "menu";
-  toggle.ariaExpanded = "false";
   toggle.append(caret());
 
   const menu = document.createElement("div");
   menu.className = "ghci-menu";
   menu.role = "menu";
-  menu.hidden = true;
+  menu.popover = "auto";
+  toggle.popoverTargetElement = menu;
 
   const items = KINDS.map(({ kind, label }) => {
     const button = document.createElement("button");
@@ -152,10 +155,7 @@ export function createRerunMenu(pull) {
   async function open() {
     const generation = ++opened;
     forms = undefined;
-    menu.hidden = false;
-    toggle.ariaExpanded = "true";
     setAll("Checking the runs…", false);
-    document.addEventListener("pointerdown", outside, true);
     try {
       const loaded = await loadRerunForms(pull);
       if (generation !== opened) return;
@@ -172,25 +172,13 @@ export function createRerunMenu(pull) {
       items.find(({ button }) => !button.disabled)?.button.focus();
   }
 
-  function close() {
-    opened++;
-    menu.hidden = true;
-    toggle.ariaExpanded = "false";
-    document.removeEventListener("pointerdown", outside, true);
-  }
-
-  /** @param {Event} event */
-  function outside(event) {
-    if (!(event.target instanceof Node) || !wrap.contains(event.target))
-      close();
-  }
-
-  toggle.addEventListener("click", (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    if (menu.hidden) void open();
-    else close();
+  menu.addEventListener("toggle", (event) => {
+    if (/** @type {ToggleEvent} */ (event).newState === "open") void open();
+    // A load or re-run still in flight no longer updates the closed menu.
+    else opened++;
   });
+  // Keeps GitHub's own handlers from reacting; the popover target still toggles.
+  toggle.addEventListener("click", (event) => event.stopPropagation());
 
   for (const { kind, button, note } of items) {
     button.addEventListener("click", async (event) => {
@@ -225,11 +213,5 @@ export function createRerunMenu(pull) {
   const wrap = document.createElement("span");
   wrap.className = "ghci-rerun";
   wrap.append(toggle, menu);
-  wrap.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || menu.hidden) return;
-    event.stopPropagation();
-    close();
-    toggle.focus();
-  });
   return wrap;
 }
