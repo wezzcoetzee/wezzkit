@@ -103,17 +103,37 @@ describe("CI bottlenecks button on a PR", () => {
   }
 
   const match = "/o/r/pull/7".match(/^\/([^/]+)\/([^/]+)\/pull\/(\d+)/);
-  const button = () => document.querySelector(".ghci-open");
+  const group = () => document.querySelector(".ghci-group");
 
   it("moves from the side panel to the merge box once the merge box renders", () => {
     const panel = mergeRow(1400);
     syncPull(match);
-    expect(button()?.nextElementSibling).toBe(panel);
+    expect(group()?.previousElementSibling).toBe(panel);
 
     const box = mergeRow(700);
     syncPull(match);
-    expect(button()?.nextElementSibling).toBe(box);
-    expect(document.querySelectorAll(".ghci-open")).toHaveLength(1);
-    expect(button()?.classList.contains("ghci-anchored")).toBe(true);
+    expect(group()?.previousElementSibling).toBe(box);
+    expect(document.querySelectorAll(".ghci-group")).toHaveLength(1);
+    expect(group()?.classList.contains("ghci-anchored")).toBe(true);
+  });
+
+  it("lifts the group beside the merge button when the row stacks it below", () => {
+    document.body.replaceChildren();
+    const merge = mergeRow(0);
+    syncPull(match);
+    const el = /** @type {HTMLElement} */ (group());
+    // Stacked under the 30px-tall merge button, right-aligned; 28px tall itself.
+    const top = () => 40 + (parseFloat(el.style.marginTop) || 0);
+    el.getBoundingClientRect = () => new DOMRect(300, top(), 150, 28);
+    syncPull(match);
+    expect(el.style.marginTop).toBe("-39px");
+    syncPull(match);
+    expect(el.style.marginTop).toBe("-39px");
+
+    // Too narrow to sit beside it: stays underneath.
+    el.getBoundingClientRect = () => new DOMRect(50, top(), 150, 28);
+    syncPull(match);
+    expect(el.style.marginTop).toBe("");
+    expect(merge.isConnected).toBe(true);
   });
 });
