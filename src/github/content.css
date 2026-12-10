@@ -268,22 +268,29 @@ details-dialog.render-full-screen iframe {
   z-index: 100;
 }
 
+.ghci-more {
+  anchor-name: --ghci-more;
+}
+
+/* A popover, so it escapes the merge box's clipping; anchored under the toggle */
 .ghci-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  right: 0;
-  z-index: 100;
+  position-anchor: --ghci-more;
+  position-try-fallbacks: flip-block;
+  inset: auto;
+  top: anchor(bottom);
+  right: anchor(right);
+  margin: 4px 0 0;
   min-width: 220px;
   padding: 4px;
   border: 1px solid var(--borderColor-default, #d1d9e0);
   border-radius: 8px;
   background: var(--overlay-bgColor, var(--bgColor-default, #fff));
+  color: var(--fgColor-default, inherit);
   box-shadow: var(--shadow-floating-small, 0 6px 18px rgb(0 0 0 / 0.25));
 }
 
-.ghci-float .ghci-menu {
-  top: auto;
-  bottom: calc(100% + 4px);
+.ghci-menu:popover-open {
+  display: grid;
 }
 
 .ghci-menu > button {
