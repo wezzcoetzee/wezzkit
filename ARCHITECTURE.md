@@ -44,6 +44,7 @@ flowchart LR
     ext <-->|"settings, state"| STORE
     BG <-->|"state, histories"| STORE
     SITE -->|"reads settings"| STORE
+    GH <-->|"switches, view preferences"| STORE
 ```
 
 | Part | Job | Lives in |
@@ -106,7 +107,7 @@ The worker can be stopped at any time, so anything that must outlive it goes in 
 | Area | Holds |
 |---|---|
 | `session` | Captures, capture errors, tab activity, redirect traces |
-| `local` | Settings ([src/settings.ts](src/settings.ts)), per-host CSS and dark mode, closed tabs, music credentials and history |
+| `local` | Settings ([src/settings.ts](src/settings.ts)), per-host CSS and dark mode, closed tabs, clipper options, music credentials and history |
 | `sync` | Reader, CI bottlenecks view and graph layout preferences |
 
 - Tab activity and redirect traces are written through one queue in `src/browser/background.ts`. A second writer could overwrite newer state during an event burst.
@@ -119,7 +120,7 @@ The worker can be stopped at any time, so anything that must outlive it goes in 
 
 - `dist/` is the extension. [scripts/build.ts](scripts/build.ts) bundles the TypeScript and entry points and copies `src/browser/*.js` as they are.
 - The diagram output path is named in the reader's import, the manifest's `web_accessible_resources` and [scripts/check-build.ts](scripts/check-build.ts). Move all three together.
-- The manifest allows Chrome 116, but the re-run menu is positioned with CSS anchor positioning, which needs Chrome 128. Older versions show it mid-screen.
+- The manifest allows Chrome 116, but the re-run menu is positioned with CSS anchor positioning, which needs Chrome 125 (its flip-up fallback, `position-try-fallbacks`, needs 128). Before 125 the menu isn't placed under its button.
 
 ### GitHub markup
 

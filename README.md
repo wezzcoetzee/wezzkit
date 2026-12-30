@@ -135,6 +135,7 @@ src/browser/           Site enhancements, tab cleanup and redirect tracing
 src/github/            Media viewer, reader, CI bottlenecks and PR page enhancements
 src/clipper/           Capture, HTML conversion, picker and messaging
 src/ui/                Site toolbox and editing interfaces
+src/prototype/         Sandboxed HTML prototype preview
 scripts/               Bun build and package validation
 licenses/              Preserved upstream notices
 ```
