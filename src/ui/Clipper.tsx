@@ -22,10 +22,10 @@ export function Clipper() {
   const [tokens, setTokens] = useState(0);
   const revisionRef = useRef(0);
   const syncRef = useRef(0);
-  const tabRef = useRef<number>();
-  const requestRef = useRef<string>();
+  const tabRef = useRef<number | undefined>(undefined);
+  const requestRef = useRef<string | undefined>(undefined);
   const optionsRef = useRef(options);
-  const pickerTabRef = useRef<number>();
+  const pickerTabRef = useRef<number | undefined>(undefined);
   function accept(result: Capture) {
     requestRef.current = undefined;
     pickerTabRef.current = undefined;
