@@ -12,10 +12,10 @@ export function extractReadableContent(
   const reader = new Readability(clone);
   const article = reader.parse();
 
-  if (!article) return null;
+  if (article?.content == null) return null;
 
   return {
-    title: article.title,
+    title: article.title ?? "",
     content: article.content,
   };
 }
