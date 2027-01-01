@@ -23,7 +23,7 @@ export function Music() {
   const [remaining, setRemaining] = useState(10);
   const [message, setMessage] = useState("");
   const [ready, setReady] = useState(false);
-  const operation = useRef<AbortController>();
+  const operation = useRef<AbortController | undefined>(undefined);
   const mounted = useRef(true);
   const tabIdValue = new URLSearchParams(location.search).get("tabId");
   const tabId =

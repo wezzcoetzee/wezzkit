@@ -1,6 +1,5 @@
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { Simulate } from "react-dom/test-utils";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Clipper } from "../ui/Clipper";
 import type { ClipperEvent } from "./types";
@@ -75,11 +74,9 @@ afterEach(async () => {
 });
 async function click(label: string) {
   await act(async () =>
-    Simulate.click(
-      Array.from(container.querySelectorAll("button")).find(
-        (button) => button.textContent === label,
-      )!,
-    ),
+    Array.from(container.querySelectorAll("button"))
+      .find((button) => button.textContent === label)!
+      .click(),
   );
 }
 const markdown = () => container.querySelector("textarea")!.value;
