@@ -237,10 +237,12 @@ export function setupReader(lightbox) {
 
   /** @param {string} html */
   function sanitize(html) {
-    return DOMPurify.sanitize(html, {
-      RETURN_DOM_FRAGMENT: true,
-      FORBID_TAGS: ["style"],
-    });
+    return (
+      DOMPurify.sanitize(html, {
+        RETURN_DOM_FRAGMENT: true,
+        FORBID_TAGS: ["style"],
+      }) ?? document.createDocumentFragment()
+    );
   }
 
   /**
