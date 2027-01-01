@@ -1,14 +1,13 @@
 // @ts-check
 
 // Loaded by reader.js only when a document has a diagram, since mermaid is a few MB.
+import DOMPurify from "dompurify";
 import mermaid from "mermaid";
 
 mermaid.initialize({
   startOnLoad: false,
   securityLevel: "strict",
   theme: "base",
-  // HTML labels are measured against the page's styles, not the reader's, and clip.
-  htmlLabels: false,
   fontFamily:
     '-apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", sans-serif',
   themeVariables: {
@@ -32,9 +31,12 @@ let count = 0;
 
 /**
  * @param {string} code mermaid source
- * @returns {Promise<string>} SVG markup, sanitized by mermaid's strict mode
+ * @returns {Promise<string>} SVG markup, safe to inject into the page
  */
 export async function renderDiagram(code) {
   const { svg } = await mermaid.render(`ghmd-diagram-${++count}`, code);
-  return svg;
+  // Mermaid 13 dropped its HTML sanitizer, so sanitize here before the reader injects it.
+  return DOMPurify.sanitize(svg, {
+    USE_PROFILES: { svg: true, svgFilters: true },
+  });
 }
